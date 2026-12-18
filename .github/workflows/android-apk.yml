@@ -1,4 +1,3 @@
-
 name: Build Android APK
 
 on:
@@ -12,6 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -32,24 +32,35 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
-          for name in [
-              "android/app/build.gradle",
-              "android/app/build.gradle.kts"
-          ]:
-              path = Path(name)
+          files = [
+              Path("android/app/build.gradle"),
+              Path("android/app/build.gradle.kts"),
+          ]
+
+          for path in files:
               if path.exists():
                   content = path.read_text()
-                  content = content.replace(
-                      "compileSdk = flutter.compileSdkVersion",
-                      "compileSdk = 36"
+                  content = re.sub(
+                      r'compileSdk\s*(?:=\s*)?flutter\.compileSdkVersion',
+                      'compileSdk = 36',
+                      content
                   )
-                  content = content.replace(
-                      "compileSdkVersion flutter.compileSdkVersion",
-                      "compileSdkVersion 36"
+                  content = re.sub(
+                      r'compileSdkVersion\s+flutter\.compileSdkVersion',
+                      'compileSdkVersion 36',
+                      content
                   )
                   path.write_text(content)
+                  print(f"Updated: {path}")
+
           PY
+
+      - name: Install Android SDK 36
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36"
 
       - name: Install dependencies
         run: flutter pub get
