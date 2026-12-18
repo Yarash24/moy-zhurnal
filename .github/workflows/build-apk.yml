@@ -1,0 +1,88 @@
+
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android project files
+        run: flutter create --platforms=android --org ru.moyzhurnal .
+
+      - name: Set Android app display name
+        run: |
+          sed -i 's/android:label="moy_zhurnal"/android:label="Мой журнал"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Set Android compile SDK to 36
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("android/app/build.gradle.kts")
+          kotlin_dsl = path.exists()
+
+          if not kotlin_dsl:
+              path = Path("android/app/build.gradle")
+
+          if not path.exists():
+              raise SystemExit("Android build file not found")
+
+          content = path.read_text()
+
+          if kotlin_dsl:
+              content, count = re.subn(
+                  r'compileSdk\s*=\s*flutter\.compileSdkVersion',
+                  'compileSdk = 36',
+                  content
+              )
+              if count == 0 and 'compileSdk = 36' not in content:
+                  raise SystemExit("Could not update compileSdk in build.gradle.kts")
+          else:
+              content, count = re.subn(
+                  r'compileSdkVersion\s+flutter\.compileSdkVersion',
+                  'compileSdkVersion 36',
+                  content
+              )
+              if count == 0 and 'compileSdkVersion 36' not in content:
+                  raise SystemExit("Could not update compileSdk in build.gradle")
+
+          path.write_text(content)
+          print("Android compile SDK set to 36")
+          PY
+
+      - name: Install Android SDK 36
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36"
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: moy-zhurnal-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
